@@ -1,0 +1,73 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: nest_rbac_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+      POSTGRES_DB: nest_rbac
+      POSTGRES_INITDB_ARGS: '--encoding=UTF-8'
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - nest_rbac_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: nest_rbac_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+    networks:
+      - nest_rbac_network
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+
+  backend:
+    build: 
+      context: .
+      dockerfile: Dockerfile
+    container_name: nest_rbac_backend
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres123
+      DB_DATABASE: nest_rbac
+      DB_SYNCHRONIZE: "false"
+      DB_LOGGING: "true"
+      JWT_SECRET: my-super-secret-jwt-key-2024
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - nest_rbac_network
+    volumes:
+      - ./src:/app/src
+      - ./package.json:/app/package.json
+    command: npm run start:dev
+
+volumes:
+  postgres_data:
+  pgadmin_data:
+
+networks:
+  nest_rbac_network:
+    driver: bridge
